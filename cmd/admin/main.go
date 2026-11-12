@@ -20,10 +20,14 @@ import (
 
 const usage = `usage:
   admin create <username>
+  admin set-password <username>
   admin seed-demo
 
 create prompts for the new admin's password without echoing it. When stdin is
 not a terminal, it reads the password from the first line of stdin instead.
+
+set-password replaces an existing admin's password, prompting the same way as
+create, and logs that admin out of every session.
 
 seed-demo fills an empty database with made-up households for stakeholders to
 explore. It refuses to run if the database already has households.`
@@ -38,9 +42,10 @@ func run(
 	if len(args) == 2 && args[1] == "seed-demo" {
 		return seedDemo(ctx, getenv, stdout)
 	}
-	if len(args) != 3 || args[1] != "create" {
+	if len(args) != 3 || (args[1] != "create" && args[1] != "set-password") {
 		return errors.New(usage)
 	}
+	command := args[1]
 	username := strings.TrimSpace(args[2])
 	if username == "" {
 		return errors.New("username must not be empty")
@@ -72,6 +77,17 @@ func run(
 	s, err := sqlite.New(database)
 	if err != nil {
 		return err
+	}
+
+	if command == "set-password" {
+		if err := s.SetAdminPassword(ctx, username, passwordHash); err != nil {
+			if errors.Is(err, store.ErrAdminNotFound) {
+				return fmt.Errorf("admin %q does not exist", username)
+			}
+			return err
+		}
+		fmt.Fprintf(stdout, "Changed password for admin %q and logged them out everywhere\n", username)
+		return nil
 	}
 
 	if err := s.CreateAdmin(ctx, username, passwordHash); err != nil {

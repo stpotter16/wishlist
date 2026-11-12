@@ -18,6 +18,7 @@ type Store interface {
 	// Admins
 	GetAdminByUsername(ctx context.Context, username string) (types.Admin, error)
 	CreateAdmin(ctx context.Context, username, passwordHash string) error
+	SetAdminPassword(ctx context.Context, username, passwordHash string) error
 
 	// Households
 	CreateHousehold(ctx context.Context, household types.Household) (int, error)

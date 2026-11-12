@@ -19,7 +19,7 @@ The current Fly deployment is a stakeholder test drive. It runs without Litestre
 ## Roles
 
 - Admins run the drive.
-  - Admins log in with a username and password, seeded from the CLI. There is no signup flow.
+  - Admins log in with a username and password, seeded from the CLI. There is no signup flow, and passwords change only from the CLI (`admin set-password`).
   - All admins have the same permissions.
 - Givers adopt a household and buy gifts for its members.
   - Givers have no accounts.
@@ -160,7 +160,7 @@ Decided with the user on 2026-11-04. Admins enter households about a week before
 ## Layout
 
 - `cmd/server/main.go`: entrypoint; reads configuration from environment variables.
-- `cmd/admin/main.go`: CLI that seeds admin accounts (see [Seeding admins](#seeding-admins)).
+- `cmd/admin/main.go`: CLI that seeds admin accounts and resets their passwords (see [Seeding admins](#seeding-admins)).
 - `internal/handlers/`: routes (`routes.go`), HTTP handlers, middleware, sessions, templates, and embedded static files.
 - `internal/store/`: the `Store` interface and its SQLite implementation.
   - Migrations live in `internal/store/sqlite/migrations/` as numbered `.sql` files.
@@ -212,6 +212,9 @@ Decided with the user on 2026-11-04. Admins enter households about a week before
   - When stdin is not a terminal, it reads the password from the first line of stdin instead, for scripted use.
   - Locally: `make admin/build`, then `./tmp/admin create <username>`.
   - In production, the Docker image ships the CLI as `/app/wishlist-admin`. Run `fly ssh console`, then `/app/wishlist-admin create <username>`.
+- `admin set-password <username>` replaces an existing admin's password, prompting the same way as `create`. It also deletes that admin's sessions, so the change logs them out on every device.
+  - Sessions have no admin column. `SetAdminPassword` matches the `userid` field in each session's JSON value, so changing the session format in `internal/handlers/sessions/serialize.go` means updating that query too.
+  - In production: `fly ssh console`, then `/app/wishlist-admin set-password <username>`.
 
 ## Seeding demo data
 

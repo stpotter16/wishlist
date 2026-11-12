@@ -54,3 +54,33 @@ func (s Store) CreateAdmin(ctx context.Context, username, passwordHash string) e
 	}
 	return err
 }
+
+// SetAdminPassword replaces an admin's password hash and deletes the admin's
+// sessions, so a password change logs the admin out everywhere. It returns
+// store.ErrAdminNotFound if no admin has the username.
+//
+// Sessions store their value as the JSON that internal/handlers/sessions
+// serializes, so this matches the admin by its "userid" field.
+func (s Store) SetAdminPassword(ctx context.Context, username, passwordHash string) error {
+	now := formatTime(time.Now().UTC())
+
+	return s.db.WithTx(ctx, func(tx *sql.Tx) error {
+		var id int
+		err := tx.QueryRowContext(ctx,
+			`UPDATE admin SET password_hash = ?, last_modified_time = ? WHERE username = ? RETURNING id`,
+			passwordHash, now, username,
+		).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return store.ErrAdminNotFound
+		}
+		if err != nil {
+			return err
+		}
+
+		_, err = tx.ExecContext(ctx,
+			`DELETE FROM session WHERE json_extract(CAST(value AS TEXT), '$.userid') = ?`,
+			id,
+		)
+		return err
+	})
+}
