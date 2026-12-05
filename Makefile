@@ -19,6 +19,10 @@ admin/build:
 	./dev-scripts/build-admin.sh
 
 
+db/restore-prod:
+	./dev-scripts/restore-prod-db.sh
+
+
 css:
 	./dev-scripts/build-css.sh
 

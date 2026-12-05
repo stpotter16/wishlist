@@ -225,9 +225,18 @@ Decided with the user on 2026-11-04. Admins enter households about a week before
 - `make lint/frontend`: run `prettier --check` over the repo, including Go HTML templates.
 - `make secrets/hmac` / `make secrets/gcm`: generate random keys.
 - `make admin/build`: build the admin CLI to `./tmp/admin`.
+- `make db/restore-prod`: restore the production database from its Litestream replica into `${WISHLIST_DB_PATH}/wishlist.sqlite`, to test the backups and run the app locally against prod data. See [Restoring production locally](#restoring-production-locally).
 - `make server/deploy`: run `fly deploy --ha=false`. Do not deploy unless the user explicitly asks.
   - `make server/deploy SEED=demo` also runs `seed-demo` on the deployed machine. Leave `SEED` unset for a blank slate.
   - `--ha=false` keeps the app on exactly one machine. Each Fly machine has its own SQLite file, so a second machine would split households, claims, and sessions between two databases. Never remove it, with or without Litestream.
+
+## Restoring production locally
+
+- `make db/restore-prod` runs `dev-scripts/restore-prod-db.sh`. It needs `WISHLIST_DB_PATH` plus the four `LITESTREAM_*` variables production uses, and reads the repo's `litestream.yml`, so it also tests the config production replicates with.
+- It lists the replica's generations, restores into a scratch file, runs `PRAGMA integrity_check`, and only then swaps the file in. A local database already there moves aside to `wishlist.sqlite.bak-<time>`, never overwritten.
+- `TIMESTAMP=2026-12-05T18:00:00Z make db/restore-prod` restores the database as it was at that time.
+- The restored database holds real givers' names and emails. Keep it on your machine, and point `WISHLIST_RESEND_API_KEY` at a dummy key while running against it, so no claim email reaches a real giver.
+- Restored sessions were signed with production's `WISHLIST_SESSION_ENV_KEY`, so they don't work locally. Log in with `admin set-password` on the local copy if you need an admin.
 
 ## Seeding admins
 
