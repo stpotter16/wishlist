@@ -65,6 +65,29 @@ The current Fly deployment is a stakeholder test drive. It runs without Litestre
   - Never log a token. The request logger redacts paths under `/claims/`.
   - Pages under `/claims/` send `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
 
+### Email aliases get around the one-household rule
+
+Found with the user on 2026-12-05. Not fixed, on purpose.
+
+- `claim.giver_email` is `UNIQUE COLLATE nocase`, and `CreateClaim` checks for an existing claim with the same email. Both compare the whole address, ignoring case only.
+- `parse.ParseClaimPost` trims the email and checks it with `mail.ParseAddress`, but doesn't normalize it. So `jane+2@gmail.com` and `j.ane@gmail.com` count as different givers from `jane@gmail.com`, even though Gmail delivers all three to the same inbox. Outlook, iCloud, and Fastmail also deliver plus addresses.
+- So a giver can already claim several households by typing a different alias for each one. Every claim gets its own token, private link, and email.
+- To close the hole, normalize the email before the uniqueness check: lowercase it, strip `+suffix` from the local part, and for Gmail also remove dots. Store the normalized form in a separate column so the giver still gets email at the address they typed.
+
+### Multiple claims per email (not implemented)
+
+Explored with the user on 2026-12-05. The one-household-per-giver rule stays for now.
+
+- Option 1: drop the rule.
+  - Remove `UNIQUE` from `claim.giver_email`, keep `COLLATE nocase`, and optionally add a non-unique index on it.
+  - SQLite can't drop a constraint in place, so a mid-season change needs a migration that rebuilds `claim`: create `claim_new`, copy the rows, drop `claim`, and rename. Nothing references `claim`, so the rebuild is safe with `foreign_keys` on. Between seasons, the database is wiped anyway (see [Lifecycle](#lifecycle)), so the change can go straight into `001_initial.sql` instead.
+  - Delete the email check in `CreateClaim`, `store.ErrEmailAlreadyClaimed`, its case in `householdClaimPost`, and the test cases that expect it.
+  - Each claim still gets its own token and link. One link per giver would need a separate `giver` table.
+- Option 2: cap claims per email. Keep the schema change from option 1, and replace the existence check with `SELECT COUNT(*) FROM claim WHERE giver_email = ?` against a limit.
+- Option 3: an admin-only bypass that stores an app-generated alias such as `jane+2@gmail.com` and strips it before sending email. It's only worth doing while the public rule matters. Even then, the alias hole above lets givers get around the rule themselves.
+  - Strip only aliases the app wrote, not every `+suffix`, since some givers' real addresses contain a `+`.
+  - Every place that sends to or shows the email has to handle the alias.
+
 ## Emailing giver links
 
 Decided with the user from 2026-10-22 to 2026-10-27.
